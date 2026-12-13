@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Buat Tiket</h2>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <form method="post">
+    <label>Judul masalah</label><input name="title" value="{{ form.title or '' }}" placeholder="mis. Lampu ruang 301 mati">
+    <label>Lokasi</label><input name="location" value="{{ form.location or '' }}" placeholder="mis. Gedung A Lt.3">
+    <label>Kategori</label>
+    <select name="category">{% for c in categories %}<option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <label>Nama pelapor</label><input name="reporter" value="{{ form.reporter or '' }}">
+    <p><button>Simpan tiket</button></p>
+  </form>
+</div>
+{% endblock %}

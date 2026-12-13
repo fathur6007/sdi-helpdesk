@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Dashboard Operasional</h2>
+  <p id="state" style="font-size:20px">memuat…</p>
+  <ul id="alerts"></ul>
+  <table id="tbl"></table>
+  <p style="color:#5b6475;font-size:13px">Window 5 menit. Success rate = 2xx-3xx ÷ (2xx-3xx + 5xx). 4xx (input salah) dihitung terpisah, bukan gangguan layanan.
+  P95 metode nearest-rank. Halaman ini memuat ulang data setiap 3 detik dari /api/metrics.</p>
+</div>
+<script>
+async function load() {
+  const r = await fetch('/api/metrics'); const m = await r.json();
+  const colors = {OK:'#2f855a', ALERT:'#c53030', INSUFFICIENT_DATA:'#b7791f', STALE:'#4a5568'};
+  const st = document.getElementById('state');
+  st.textContent = 'Status alert: ' + m.alert_state; st.style.color = colors[m.alert_state] || '#000';
+  document.getElementById('alerts').innerHTML = m.alerts.map(a => '<li>' + a + '</li>').join('');
+  const rows = [['Versi', m.version + ' (' + m.commit.slice(0,7) + ')'], ['Environment', m.environment],
+    ['Request valid', m.valid_requests], ['Sukses 2xx/3xx', m.success_2xx_3xx], ['Input salah 4xx', m.client_errors_4xx],
+    ['Error layanan 5xx', m.server_errors_5xx],
+    ['Success rate', m.success_rate === null ? '-' : (m.success_rate*100).toFixed(1) + '%'],
+    ['P95 (ms)', m.p95_ms === null ? '-' : m.p95_ms], ['Request terakhir (detik lalu)', m.last_request_age_sec ?? '-']];
+  document.getElementById('tbl').innerHTML = rows.map(r => '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('');
+}
+load(); setInterval(load, 3000);
+</script>
+{% endblock %}

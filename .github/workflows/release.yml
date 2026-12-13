@@ -1,0 +1,153 @@
+# Pipeline rilis Helpdesk:
+#   test -> build & publish image (GHCR, digest dicatat) -> scan + SBOM
+#   -> deploy staging (otomatis, self-hosted runner di laptop) + smoke test
+#   -> persetujuan manual (GitHub Environment "production")
+#   -> promosi image dengan DIGEST YANG SAMA ke production demo + smoke test
+name: release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/sdi-helpdesk
+
+jobs:
+  test:
+    name: Lint & tes bisnis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (flake8)
+        run: flake8 app tests scripts --max-line-length 120
+      - name: Tes (pytest) - tes gagal menghentikan rilis
+        run: pytest -v --junitxml=test-results.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: test-results.xml
+
+  build:
+    name: Build, publish, scan, SBOM
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tentukan versi & tag
+        id: meta
+        run: |
+          VERSION=$(cat VERSION | tr -d '[:space:]')
+          SHORT=${GITHUB_SHA::7}
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "short=$SHORT" >> "$GITHUB_OUTPUT"
+      - name: Login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build image
+        run: |
+          START=$(date +%s)
+          docker build \
+            --build-arg APP_VERSION=${{ steps.meta.outputs.version }} \
+            --build-arg GIT_SHA=${{ github.sha }} \
+            -t $IMAGE_NAME:sha-${{ steps.meta.outputs.short }} \
+            -t $IMAGE_NAME:${{ steps.meta.outputs.version }} .
+          echo "BUILD_SEC=$(( $(date +%s) - START ))" >> "$GITHUB_ENV"
+      - name: Push image & catat digest
+        id: push
+        run: |
+          docker push $IMAGE_NAME:sha-${{ steps.meta.outputs.short }}
+          docker push $IMAGE_NAME:${{ steps.meta.outputs.version }}
+          REF=$(docker inspect --format='{{index .RepoDigests 0}}' $IMAGE_NAME:sha-${{ steps.meta.outputs.short }})
+          SIZE=$(docker image inspect --format='{{.Size}}' $IMAGE_NAME:sha-${{ steps.meta.outputs.short }})
+          echo "image=$REF" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image rilis"
+            echo "| Item | Nilai |"
+            echo "|---|---|"
+            echo "| Versi | ${{ steps.meta.outputs.version }} |"
+            echo "| Commit | ${{ github.sha }} |"
+            echo "| Tag | sha-${{ steps.meta.outputs.short }}, ${{ steps.meta.outputs.version }} |"
+            echo "| Digest ref | \`$REF\` |"
+            echo "| Ukuran image | $(( SIZE / 1024 / 1024 )) MB |"
+            echo "| Waktu build | ${BUILD_SEC} detik |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$REF" > image-ref.txt
+      - name: Scan kerentanan (Trivy)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.77.0 \
+            image --severity HIGH,CRITICAL --format table --output /out/trivy-report.txt \
+            $IMAGE_NAME:sha-${{ steps.meta.outputs.short }}
+          head -40 trivy-report.txt
+      - name: SBOM (CycloneDX via Trivy)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.77.0 \
+            image --format cyclonedx --output /out/sbom.cdx.json \
+            $IMAGE_NAME:sha-${{ steps.meta.outputs.short }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-evidence
+          path: |
+            image-ref.txt
+            trivy-report.txt
+            sbom.cdx.json
+
+  deploy-staging:
+    name: Deploy staging (otomatis)
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows]
+    environment:
+      name: staging
+      url: http://localhost:8081/version
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - name: Login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Deploy + smoke test
+        env:
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+        run: .\scripts\deploy.ps1 -Environment staging -Image "${{ needs.build.outputs.image }}" -ExpectVersion "${{ needs.build.outputs.version }}" -ExpectCommit "${{ github.sha }}"
+      - name: Bukti versi di staging
+        run: |
+          $v = Invoke-RestMethod http://localhost:8081/version
+          "### Staging`n``$($v | ConvertTo-Json -Compress)``" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+  deploy-production:
+    name: Promosi ke production demo (butuh persetujuan)
+    needs: [build, deploy-staging]
+    runs-on: [self-hosted, Windows]
+    environment:
+      name: production
+      url: http://localhost:8082/version
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - name: Login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Deploy digest yang SAMA dengan staging + smoke test
+        env:
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+        run: .\scripts\deploy.ps1 -Environment production -Image "${{ needs.build.outputs.image }}" -ExpectVersion "${{ needs.build.outputs.version }}" -ExpectCommit "${{ github.sha }}"
+      - name: Bukti versi di production
+        run: |
+          $v = Invoke-RestMethod http://localhost:8082/version
+          "### Production demo`n``$($v | ConvertTo-Json -Compress)``" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY

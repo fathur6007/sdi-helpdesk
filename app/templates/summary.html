@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Ringkasan Tiket</h2>
+  <table>
+    <tr><th>Status</th><th>Jumlah</th></tr>
+    {% for s, n in summary.per_status.items() %}<tr><td><span class="badge {{ s }}">{{ s }}</span></td><td>{{ n }}</td></tr>{% endfor %}
+    <tr><th>Total</th><th>{{ summary.total }}</th></tr>
+  </table>
+</div>
+{% endblock %}

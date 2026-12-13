@@ -1,0 +1,27 @@
+# Satu file Compose untuk dua environment. Perbedaan staging vs production
+# datang dari variabel (lihat deploy/staging.env dan deploy/production.env):
+#   - nama proyek (COMPOSE_PROJECT_NAME)  -> container & volume terpisah
+#   - port host (HOST_PORT)
+#   - secret (SECRET_KEY) dibaca dari environment, tidak ditulis di repo
+services:
+  app:
+    image: ${IMAGE_REF:?IMAGE_REF wajib diisi, mis. ghcr.io/fathur6007/sdi-helpdesk@sha256:...}
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV wajib diisi}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY wajib diisi lewat environment/secret}
+      FAULT_MODE: ${FAULT_MODE:-off}
+      ALERT_ERROR_RATE: ${ALERT_ERROR_RATE:-0.05}
+      ALERT_P95_MS: ${ALERT_P95_MS:-500}
+    ports:
+      - "${HOST_PORT:?HOST_PORT wajib diisi}:8000"
+    volumes:
+      - data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+
+volumes:
+  data:
