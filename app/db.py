@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS tickets (
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
+-- v1.1.0: index untuk filter & ringkasan per status (tidak destruktif, aman untuk rollback)
+CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
 """
 
 SEED = [

@@ -89,10 +89,21 @@ def create_app(overrides=None):
         return resp
 
     # ---------- logika bisnis ----------
-    def list_tickets():
-        with span("db.list_tickets"):
-            rows = get_db().execute("SELECT * FROM tickets ORDER BY id DESC").fetchall()
+    def list_tickets(status=None):
+        # v1.1.0: filter status opsional
+        with span("db.list_tickets", status_filter=status or "semua"):
+            if status:
+                rows = get_db().execute(
+                    "SELECT * FROM tickets WHERE status = ? ORDER BY id DESC", (status,)).fetchall()
+            else:
+                rows = get_db().execute("SELECT * FROM tickets ORDER BY id DESC").fetchall()
         return [dict(r) for r in rows]
+
+    def read_status_filter():
+        status = (request.args.get("status") or "").strip().lower()
+        if status and status not in STATUSES:
+            raise ValidationError(f"Filter status harus salah satu dari: {', '.join(STATUSES)}")
+        return status or None
 
     def create_ticket(data):
         clean = validate_ticket(data)
@@ -130,13 +141,13 @@ def create_app(overrides=None):
         return get_ticket(ticket_id)
 
     def summary():
-        # v1.0.0: ambil semua baris lalu hitung di Python (sederhana tapi kurang efisien).
-        with span("db.summary_scan"):
-            rows = get_db().execute("SELECT status FROM tickets").fetchall()
-        with span("compute.summary"):
-            counts = {s: 0 for s in STATUSES}
-            for r in rows:
-                counts[r["status"]] = counts.get(r["status"], 0) + 1
+        # v1.1.0: hitung di database dengan GROUP BY (memakai index status),
+        # tidak lagi mengirim semua baris ke Python seperti v1.0.0.
+        with span("db.summary_group_by"):
+            rows = get_db().execute("SELECT status, COUNT(*) AS n FROM tickets GROUP BY status").fetchall()
+        counts = {s: 0 for s in STATUSES}
+        for r in rows:
+            counts[r["status"]] = r["n"]
         return {"per_status": counts, "total": sum(counts.values())}
 
     # ---------- halaman HTML (3 layar inti) ----------
@@ -146,8 +157,13 @@ def create_app(overrides=None):
 
     @app.get("/tickets")
     def tickets_page():
-        return render_template("tickets.html", tickets=list_tickets(), statuses=STATUSES,
-                               transitions=ALLOWED_TRANSITIONS, cfg=cfg)
+        try:
+            status = read_status_filter()
+        except ValidationError as e:
+            return render_template("tickets.html", tickets=[], statuses=STATUSES, transitions=ALLOWED_TRANSITIONS,
+                                   cfg=cfg, error=str(e), current=None), 400
+        return render_template("tickets.html", tickets=list_tickets(status), statuses=STATUSES,
+                               transitions=ALLOWED_TRANSITIONS, cfg=cfg, current=status)
 
     @app.route("/tickets/new", methods=["GET", "POST"])
     def new_ticket_page():
@@ -180,7 +196,11 @@ def create_app(overrides=None):
     # ---------- REST API (dipakai tes, smoke test, dan benchmark) ----------
     @app.get("/api/tickets")
     def api_list():
-        return jsonify(tickets=list_tickets(), request_id=g.request_id)
+        try:
+            status = read_status_filter()
+        except ValidationError as e:
+            return jsonify(error=str(e), request_id=g.request_id), 400
+        return jsonify(tickets=list_tickets(status), request_id=g.request_id)
 
     @app.post("/api/tickets")
     def api_create():
