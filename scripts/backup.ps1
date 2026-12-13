@@ -13,6 +13,6 @@ $name = "helpdesk-{0}.db" -f (Get-Date -Format "yyyyMMdd-HHmmss")
 Invoke-Compose exec -T app python -m app.dbtool backup "/data/backups/$name"
 $hostDir = Join-Path $StateDir "backups\$Environment"
 New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
-& docker cp "$($env:COMPOSE_PROJECT_NAME)-app-1:/data/backups/$name" (Join-Path $hostDir $name)
+Invoke-Docker cp "$($env:COMPOSE_PROJECT_NAME)-app-1:/data/backups/$name" (Join-Path $hostDir $name)
 Write-Step "Backup tersimpan: /data/backups/$name (volume) dan $hostDir\$name (host)"
 Write-Output $name

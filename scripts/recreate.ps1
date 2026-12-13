@@ -3,7 +3,7 @@
   Drill "data tetap ada": membuat ulang container TANPA menghapus volume.
 #>
 param([Parameter(Mandatory = $true)][ValidateSet("staging", "production")][string]$Environment)
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 . "$PSScriptRoot\common.ps1"
 Use-Environment $Environment
 $env:IMAGE_REF = Get-CurrentImage

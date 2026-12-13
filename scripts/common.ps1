@@ -35,13 +35,25 @@ function Use-Environment($envName) {
     if (-not $env:SECRET_KEY) { throw "SECRET_KEY untuk $envName belum diatur (secret GitHub atau deploy\$envName.secret.env)" }
 }
 
+# Catatan PowerShell 5.1: bila $ErrorActionPreference = "Stop", tulisan ke stderr dari program
+# native (docker) dianggap error fatal walau programnya sukses. Karena itu fungsi di bawah
+# memakai "Continue" secara lokal dan memeriksa $LASTEXITCODE sendiri.
+
+function Invoke-Docker {
+    $ErrorActionPreference = "Continue"
+    & docker @args
+    if ($LASTEXITCODE -ne 0) { throw "docker $args gagal (exit $LASTEXITCODE)" }
+}
+
 function Invoke-Compose {
     # Menjalankan docker compose dengan file compose.yaml di root repo.
+    $ErrorActionPreference = "Continue"
     & docker compose -f (Join-Path $RepoRoot "compose.yaml") @args
     if ($LASTEXITCODE -ne 0) { throw "docker compose $args gagal (exit $LASTEXITCODE)" }
 }
 
 function Get-CurrentImage {
+    $ErrorActionPreference = "Continue"
     $name = "$($env:COMPOSE_PROJECT_NAME)-app-1"
     $img = & docker inspect --format "{{.Config.Image}}" $name 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }

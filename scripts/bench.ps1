@@ -26,6 +26,7 @@ $job = Start-Job -ScriptBlock {
 } -ArgumentList $container, $statsFile
 
 $py = Get-Python
+$ErrorActionPreference = "Continue"
 & $py "$RepoRoot\scripts\bench.py" --url "http://localhost:$($env:HOST_PORT)" --path $Path -n $Requests -c $Concurrency --label $Label --out (Join-Path $outDir "$Label.json")
 Stop-Job $job; Remove-Job $job
 Write-Step "Sampel CPU,RAM (docker stats) selama benchmark:"

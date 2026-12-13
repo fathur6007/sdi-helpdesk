@@ -24,6 +24,7 @@ if (-not $Image) {
 Write-Step "ROLLBACK $Environment"
 Write-Step "  dari : $current"
 Write-Step "  ke   : $Image ($version)"
+$ErrorActionPreference = "Continue"
 & "$PSScriptRoot\deploy.ps1" -Environment $Environment -Image $Image -ExpectVersion $version -ExpectCommit $commit -NoAutoRollback
 if ($LASTEXITCODE -ne 0) { throw "Rollback gagal, lihat runbook bagian troubleshooting" }
 Write-Step "ROLLBACK SELESAI"

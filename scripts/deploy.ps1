@@ -32,8 +32,7 @@ Write-Step "Image lama  : $previous"
 Write-Step "Image baru  : $Image"
 
 Write-Step "Menarik image dari registry..."
-& docker pull $Image
-if ($LASTEXITCODE -ne 0) { throw "docker pull gagal" }
+Invoke-Docker pull $Image
 
 # Recreate: compose mengganti container. Volume data TIDAK dihapus.
 $env:IMAGE_REF = $Image
@@ -48,6 +47,7 @@ $py = Get-Python
 $smokeArgs = @("$RepoRoot\scripts\smoke_test.py", "--url", "http://localhost:$port")
 if ($ExpectVersion) { $smokeArgs += @("--expect-version", $ExpectVersion) }
 if ($ExpectCommit) { $smokeArgs += @("--expect-commit", $ExpectCommit) }
+$ErrorActionPreference = "Continue"
 & $py @smokeArgs
 $smokeOk = ($LASTEXITCODE -eq 0) -and $ready
 
