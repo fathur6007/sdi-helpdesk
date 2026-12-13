@@ -50,9 +50,9 @@ Invoke-RestMethod "http://localhost:8082/api/tickets/$($t.ticket.id)"   # masih 
 ```
 
 ## Eksperimen kinerja
-Kondisi sama: staging, data seed + 20.000 tiket sintetis, 100 request `/api/summary`, concurrency 10, laptop sama.
+Kondisi sama: staging, data seed + 3.000 tiket sintetis, 100 request `/api/summary`, concurrency 10, laptop sama.
 ```powershell
-.\scripts\dbtool.ps1 -Environment staging seed-bulk 20000
+.\scripts\dbtool.ps1 -Environment staging seed-bulk 3000
 .\scripts\bench.ps1 -Environment staging -Label baseline-v1.0.0     # saat staging v1.0.0
 # setelah staging v1.1.0 (ringkasan pakai GROUP BY + index)
 .\scripts\bench.ps1 -Environment staging -Label perbaikan-v1.1.0
