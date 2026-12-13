@@ -115,7 +115,8 @@ jobs:
       url: http://localhost:8081/version
     defaults:
       run:
-        shell: powershell
+        # ExecutionPolicy Bypass hanya untuk proses ini: Windows default memblokir skrip .ps1
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
     steps:
       - uses: actions/checkout@v7
       - name: Login GHCR
@@ -138,7 +139,8 @@ jobs:
       url: http://localhost:8082/version
     defaults:
       run:
-        shell: powershell
+        # ExecutionPolicy Bypass hanya untuk proses ini: Windows default memblokir skrip .ps1
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
     steps:
       - uses: actions/checkout@v7
       - name: Login GHCR
