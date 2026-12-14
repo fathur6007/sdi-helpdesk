@@ -74,14 +74,28 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
-### B. Jalankan aplikasi dengan Docker (build lokal, untuk mencoba)
+### B. Jalankan aplikasi dengan Docker (image dari GHCR, tanpa build)
+Package `ghcr.io/fathur6007/sdi-helpdesk` bersifat publik, jadi tidak perlu login. Jalankan dari folder hasil clone:
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force          # izinkan skrip .ps1 hanya di jendela ini
+Copy-Item .env.example deploy\staging.secret.env           # lalu ganti nilai SECRET_KEY dengan string acak
+.\scripts\deploy.ps1 -Environment staging -Image ghcr.io/fathur6007/sdi-helpdesk:1.1.0 -ExpectVersion 1.1.0
+Invoke-RestMethod http://localhost:8081/version            # version 1.1.0, environment staging
+# buka http://localhost:8081 (aplikasi) dan http://localhost:8081/dashboard
+```
+`deploy.ps1` menarik image, menjalankan container lewat Compose (port 8081, volume `helpdesk-staging_data`),
+mengukur downtime, lalu menjalankan smoke test. Production demo sama, dengan `deploy\production.secret.env`
+dan `-Environment production` (port 8082). Menghentikan: `docker stop helpdesk-staging-app-1`
+(container dan volume data tetap ada; nyalakan lagi dengan `docker start helpdesk-staging-app-1`).
+
+### B2. Build image sendiri dari source (opsional)
 ```powershell
 docker build -t sdi-helpdesk:local --build-arg APP_VERSION=local --build-arg GIT_SHA=$(git rev-parse HEAD) .
-Copy-Item .env.example deploy\staging.secret.env   # lalu ganti isinya dengan string acak
-.\scripts\deploy.ps1 -Environment staging -Image sdi-helpdesk:local
-# buka http://localhost:8081
+$env:IMAGE_REF="sdi-helpdesk:local"; $env:APP_ENV="staging"; $env:HOST_PORT="8090"; $env:SECRET_KEY="ganti-string-acak"
+docker compose -p helpdesk-local up -d
+Invoke-RestMethod http://localhost:8090/version            # version local
 ```
-> `deploy.ps1` melakukan `docker pull`. Untuk image lokal, pull akan gagal; gunakan image dari GHCR (cara C).
+(`deploy.ps1` selalu melakukan `docker pull`, sehingga untuk image hasil build lokal dipakai Compose langsung.)
 
 ### C. Pipeline otomatis (cara yang dinilai)
 1. Push ke `main` → workflow **release** berjalan: tes → build & push GHCR → scan + SBOM → deploy staging.
