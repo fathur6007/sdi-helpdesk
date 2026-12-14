@@ -2,6 +2,10 @@
 {% block content %}
 <div class="card">
   <h2>Daftar Tiket</h2>
+  <p>Filter status:
+    <a href="/tickets">{% if not current %}<b>semua</b>{% else %}semua{% endif %}</a>
+    {% for s in statuses %} · <a href="/tickets?status={{ s }}">{% if current == s %}<b>{{ s }}</b>{% else %}{{ s }}{% endif %}</a>{% endfor %}
+  </p>
   {% if error %}<div class="error">{{ error }}</div>{% endif %}
   <table>
     <tr><th>#</th><th>Judul</th><th>Lokasi</th><th>Kategori</th><th>Pelapor</th><th>Status</th><th>Aksi</th></tr>
